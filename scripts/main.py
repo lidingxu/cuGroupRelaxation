@@ -5,6 +5,7 @@ import os
 import numpy as np
 import os
 import sys
+import logging
 # Make local scripts/ directory importable when executed as a script
 script_dir = os.path.dirname(os.path.abspath(__file__))
 if script_dir not in sys.path:
@@ -68,6 +69,8 @@ def run_instance(npz_path: str, delta: int = 2, enum_limit: int = 1000, results_
 
 if __name__ == '__main__':
     import argparse
+    # configure basic logging so library debug/info messages are visible
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     p = argparse.ArgumentParser()
     p.add_argument('npz')
     p.add_argument('--delta', type=int, default=2)
