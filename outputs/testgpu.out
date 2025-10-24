@@ -1,0 +1,2 @@
+{'instance': 'group_13x500.npz', 'n': 500, 'K': 8192, 'path_count_est': None, 'enumerated': None, 'bellman_has_result': True, 'bellman_build_time': 28.055814775998442, 'bellman_alg_time': 9.459684564997588}
+

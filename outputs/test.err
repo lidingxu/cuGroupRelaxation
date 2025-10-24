@@ -1,0 +1,9 @@
+2025-10-24 15:49:07,612 INFO graph_builder: build_from_instance: starting build_from_instance with A.shape=(10, 500) delta=2
+2025-10-24 15:49:07,614 INFO graph_builder: build_from_instance: computed b_mod=444 K=1024
+2025-10-24 15:49:07,614 INFO graph_builder: build_from_instance: finished with bases=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] max_add=1 n_cols=500
+2025-10-24 15:49:07,614 INFO enumeration: backward_prune: starting backward prune n_cols=500 K=1024 max_add=1
+2025-10-24 15:49:07,721 INFO enumeration: backward_prune: finished; reachable[0]=1024 residues
+2025-10-24 15:49:07,721 INFO bellmanford: run_bellman_on_layers: building layered graph n_cols=500 K=1024 max_add=1
+2025-10-24 15:49:10,824 INFO bellmanford: run_bellman_on_layers: running Bellman-Ford src=0 tgt=512444
+2025-10-24 15:50:48,032 INFO bellmanford: run_bellman_on_layers: networkx finished distances=493417 paths=493417
+

@@ -2,58 +2,34 @@
 """
 from typing import List, Tuple, Dict
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
-# Try cuGraph first (GPU). Fall back to NetworkX if cuGraph isn't available.
-try:
-    import cudf
-    import cugraph
-    CUGRAPH_AVAILABLE = True
-except Exception:
-    CUGRAPH_AVAILABLE = False
-
-try:
-    import networkx as nx
-    NX_AVAILABLE = True
-except Exception:
-    NX_AVAILABLE = False
-
-if not (CUGRAPH_AVAILABLE or NX_AVAILABLE):
-    raise ImportError('Require either cuGraph (cudf + cugraph) or networkx to run bellmanford; install one of them.')
-
+import networkx as nx
 # Log detected backend availability
-logger.info("bellmanford: detected backends CUGRAPH_AVAILABLE=%s NX_AVAILABLE=%s", CUGRAPH_AVAILABLE, NX_AVAILABLE)
 
 
-def run_bellman_ford(edges: List[Tuple[int, int, float]], src: int = 0) -> Dict[int, float]:
+def run_bellman_ford(edges: List[Tuple[int, int, float]], src: int = 0, backend: str = 'cpu') -> Dict[int, float]:
     """Run Bellman-Ford on explicit edge list (u,v,w). Returns distance dict.
     """
-    logger.info("run_bellman_ford: running on %d edges src=%s (cuGraph=%s)", len(edges), src, CUGRAPH_AVAILABLE)
-    if CUGRAPH_AVAILABLE:
-        srcs = [e[0] for e in edges]
-        dsts = [e[1] for e in edges]
-        wts = [e[2] for e in edges]
-        gdf = cudf.DataFrame({'src': srcs, 'dst': dsts, 'weight': wts})
-        G = cugraph.Graph()
-        logger.info("run_bellman_ford: building cuGraph with %d edges", len(edges))
-        G.from_cudf_edgelist(gdf, source='src', destination='dst', edge_attr='weight', renumber=False)
-        df = cugraph.bellman_ford(G, src)
-        verts = df['vertex'].to_array()
-        dists = df['distance'].to_array()
-        logger.info("run_bellman_ford: cugraph returned %d distances", len(verts))
-        return dict(zip(verts.tolist(), dists.tolist()))
+    logger.info("run_bellman_ford: running on %d edges src=%s backend=%s", len(edges), src, backend)
+    G = nx.DiGraph()
+    for u, v, w in edges:
+        G.add_edge(u, v, weight=float(w))
+    logger.info("run_bellman_ford: using NetworkX with %d nodes/edges", G.number_of_nodes())
+    # time the NX call
+    t0 = time.perf_counter()
+    if backend == 'gpu':
+        dist = nx.single_source_bellman_ford_path_length(G, src, weight='weight', backend='cugraph')
     else:
-        G = nx.DiGraph()
-        for u, v, w in edges:
-            G.add_edge(u, v, weight=float(w))
-        logger.info("run_bellman_ford: using NetworkX with %d nodes/edges", G.number_of_nodes())
         dist = nx.single_source_bellman_ford_path_length(G, src, weight='weight')
-        logger.info("run_bellman_ford: networkx returned %d distances", len(dist))
-        return dist
+    t1 = time.perf_counter()
+    logger.info("run_bellman_ford: networkx returned %d distances (nx_time=%.6fs)", len(dist), t1 - t0)
+    return dist
 
 
-def run_bellman_on_layers(bases: List[int], K: int, col_contribs: List[int], reachable: List[set], b_mod: int, max_add: int = 1, src_layer: int = 0):
+def run_bellman_on_layers(bases: List[int], K: int, col_contribs: List[int], reachable: List[set], b_mod: int, max_add: int = 1, src_layer: int = 0, backend : str = 'cpu'):
     """Build layered digraph from bases/steps and run Bellman-Ford.
 
     Nodes are encoded as node_id = layer*K + residue.
@@ -63,7 +39,7 @@ def run_bellman_on_layers(bases: List[int], K: int, col_contribs: List[int], rea
     Returns (distances, paths) where distances maps node_id->distance and
     paths maps node_id->path_as_list_of_nodes (NetworkX output).
     """
-    logger.info("run_bellman_on_layers: building layered graph n_cols=%d K=%d max_add=%d", len(col_contribs), K, max_add)
+    logger.info("run_bellman_on_layers: building layered graph n_cols=%d K=%d max_add=%d backend=%s", len(col_contribs), K, max_add, backend)
     n = len(col_contribs)
     G = nx.DiGraph()
 
@@ -71,45 +47,34 @@ def run_bellman_on_layers(bases: List[int], K: int, col_contribs: List[int], rea
         return int(layer) * int(K) + int(residue)
 
     # add edges between consecutive layers respecting reachable pruning
-    for i in range(0, n):
+    t_build_start = time.perf_counter()
+    edges = []
+    for i in range(n):
         step = col_contribs[i]
-        for r in range(K):
-            if r not in reachable[i]:
-                continue
-            u = nid(i, r)
+        next_reach = reachable[i+1]
+        for r in reachable[i]:
+            u = i*K + r
             for add in range(max_add + 1):
                 nxt = (r + add * step) % K
-                if nxt in reachable[i + 1]:
-                    v = nid(i + 1, nxt)
-                    G.add_edge(u, v, weight=float(add))
-        if i % 50 == 0 or i < 5:
-            logger.debug("run_bellman_on_layers: layer %d added edges so far nodes=%d edges=%d", i, G.number_of_nodes(), G.number_of_edges())
+                if nxt in next_reach:
+                    v = (i+1)*K + nxt
+                    edges.append((u, v, float(add)))
+    # add once
+    if edges:
+        G.add_weighted_edges_from(edges)
 
     src = nid(src_layer, 0)
     tgt = nid(n, b_mod)
+    t_build_end = time.perf_counter()
+
+    build_time = t_build_end - t_build_start
     logger.info("run_bellman_on_layers: running Bellman-Ford src=%d tgt=%d", src, tgt)
-    if CUGRAPH_AVAILABLE:
-        # build cudf edgelist
-        srcs = []
-        dsts = []
-        wts = []
-        for u, v, data in G.edges(data=True):
-            srcs.append(int(u))
-            dsts.append(int(v))
-            wts.append(float(data.get('weight', 1.0)))
-        gdf = cudf.DataFrame({'src': srcs, 'dst': dsts, 'weight': wts})
-        cG = cugraph.Graph()
-        cG.from_cudf_edgelist(gdf, source='src', destination='dst', edge_attr='weight', renumber=False)
-        df = cugraph.bellman_ford(cG, src)
-        verts = df['vertex'].to_array()
-        dists = df['distance'].to_array()
-        # cugraph does not return paths; return distances and empty paths dict
-        dist = dict(zip(verts.tolist(), dists.tolist()))
-        paths = {}
-        logger.info("run_bellman_on_layers: cugraph finished distances=%d", len(dist))
-        return dist, paths
+    # Run Bellman-Ford single-source shortest paths using NetworkX and measure its time
+    t_alg_start = time.perf_counter()
+    if backend == 'gpu':
+        paths = nx.shortest_path(G, src, weight='weight', backend='cugraph')
     else:
-        # Run Bellman-Ford single-source shortest paths using NetworkX
-        dist, paths = nx.single_source_bellman_ford(G, src, weight='weight')
-        logger.info("run_bellman_on_layers: networkx finished distances=%d paths=%d", len(dist), len(paths) if paths is not None else 0)
-        return dist, paths
+        paths = nx.shortest_path(G, src, weight='weight')
+    t_alg_end = time.perf_counter()
+    alg_time = t_alg_end - t_alg_start
+    return paths, build_time, alg_time

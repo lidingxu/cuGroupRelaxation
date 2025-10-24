@@ -1,0 +1,8 @@
+2025-10-24 16:37:08,436 INFO graph_builder: build_from_instance: starting build_from_instance with A.shape=(13, 500) delta=2
+2025-10-24 16:37:08,438 INFO graph_builder: build_from_instance: computed b_mod=2382 K=8192
+2025-10-24 16:37:08,438 INFO graph_builder: build_from_instance: finished with bases=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2] max_add=1 n_cols=500
+2025-10-24 16:37:08,438 INFO enumeration: backward_prune: starting backward prune n_cols=500 K=8192 max_add=1
+2025-10-24 16:37:09,391 INFO enumeration: backward_prune: finished; reachable[0]=8192 residues
+2025-10-24 16:37:09,391 INFO bellmanford: run_bellman_on_layers: building layered graph n_cols=500 K=8192 max_add=1 backend=gpu
+2025-10-24 16:37:37,447 INFO bellmanford: run_bellman_on_layers: running Bellman-Ford src=0 tgt=4098382
+

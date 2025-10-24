@@ -1,0 +1,22 @@
+# Minimal runtime requirements for cuGroupRelaxation scripts
+# numpy is required by all core scripts
+numpy>=1.21
+
+# NetworkX is an optional CPU fallback for bellmanford mode (required if cuGraph not available)
+networkx>=2.6
+
+# cuGraph and cudf are optional GPU backends. Keep them separate because they require RAPIDS and CUDA.
+# Install with conda: conda install -c rapidsai -c nvidia -c conda-forge cudf cugraph
+# cugraph and cudf are intentionally not pinned here because RAPIDS releases are CUDA-version specific.
+cudf
+cugraph
+
+# Optional: nx-cugraph provides a GPU-backed NetworkX backend that can accelerate many
+# NetworkX algorithms without code changes. If installed and enabled, NetworkX will
+# transparently dispatch supported algorithms to the GPU.
+# Install with pip or follow nx-cugraph docs for conda/rapids installs:
+#   pip install nx-cugraph
+# To auto-enable the nx-cugraph backend for NetworkX runs, set:
+#   NX_CUGRAPH_AUTOCONFIG=True
+
+# End of file
